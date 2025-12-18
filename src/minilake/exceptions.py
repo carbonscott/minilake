@@ -65,3 +65,15 @@ class NotLoggedInError(MinilakeError):
     """Raised when operation requires authentication but user is not logged in."""
 
     pass
+
+
+class CatalogError(MinilakeError):
+    """Raised when catalog operations fail."""
+
+    pass
+
+
+class CatalogNotFoundError(CatalogError):
+    """Raised when querying a repository without a catalog."""
+
+    pass

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import icechunk
 
+from .catalog import CatalogManager
 from .exceptions import (
     PermissionDeniedError,
     RepositoryExistsError,
@@ -115,12 +116,17 @@ class Organization:
         storage = self._storage.get_repo_storage(self._name, repo_name)
         icechunk_repo = icechunk.Repository.create(storage)
 
+        # Create catalog for metadata queries
+        catalog_path = self._storage.get_catalog_path(self._name, repo_name)
+        catalog = CatalogManager(catalog_path)
+
         # Wrap in our Repository class
         repo = Repository(
             name=repo_name,
             icechunk_repo=icechunk_repo,
             permissions_manager=self._permissions,
             org_name=self._name,
+            catalog=catalog,
         )
         repo.set_current_user(self._current_user)
 
@@ -150,12 +156,17 @@ class Organization:
         storage = self._storage.get_repo_storage(self._name, repo_name)
         icechunk_repo = icechunk.Repository.open(storage)
 
+        # Open catalog for metadata queries
+        catalog_path = self._storage.get_catalog_path(self._name, repo_name)
+        catalog = CatalogManager(catalog_path)
+
         # Wrap in our Repository class
         repo = Repository(
             name=repo_name,
             icechunk_repo=icechunk_repo,
             permissions_manager=self._permissions,
             org_name=self._name,
+            catalog=catalog,
         )
         repo.set_current_user(self._current_user)
 

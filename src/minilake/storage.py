@@ -137,6 +137,19 @@ class StorageConfig:
         """
         return self.get_repos_path(org_name) / repo_name
 
+    def get_catalog_path(self, org_name: str, repo_name: str) -> Path:
+        """
+        Get path to repository's catalog database.
+
+        Args:
+            org_name: Organization name
+            repo_name: Repository name
+
+        Returns:
+            Path to catalog.db
+        """
+        return self.get_repo_path(org_name, repo_name) / "catalog.db"
+
     def org_exists(self, org_name: str) -> bool:
         """
         Check if organization exists.

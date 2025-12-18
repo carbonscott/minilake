@@ -10,9 +10,10 @@ from typing import TYPE_CHECKING
 
 import icechunk
 
-from .exceptions import PermissionDeniedError
+from .exceptions import CatalogError, PermissionDeniedError
 
 if TYPE_CHECKING:
+    from .catalog import CatalogManager
     from .permissions import PermissionsManager
 
 
@@ -46,6 +47,7 @@ class Repository:
         icechunk_repo: icechunk.Repository,
         permissions_manager: PermissionsManager,
         org_name: str,
+        catalog: CatalogManager | None = None,
     ):
         """
         Initialize repository wrapper.
@@ -55,11 +57,13 @@ class Repository:
             icechunk_repo: Underlying Icechunk repository
             permissions_manager: For access control checks
             org_name: Parent organization name
+            catalog: Optional metadata catalog for querying
         """
         self._name = name
         self._repo = icechunk_repo
         self._permissions = permissions_manager
         self._org_name = org_name
+        self._catalog = catalog
         self._current_user: str | None = None
 
     @property
@@ -76,6 +80,11 @@ class Repository:
     def full_path(self) -> str:
         """Return 'org_name/repo_name' format."""
         return f"{self._org_name}/{self._name}"
+
+    @property
+    def catalog(self) -> CatalogManager | None:
+        """Access the metadata catalog for querying."""
+        return self._catalog
 
     def set_current_user(self, username: str | None) -> None:
         """Set the current user for permission checks."""
@@ -166,6 +175,7 @@ class Repository:
 
         Automatically commits on successful exit with the provided message.
         Rolls back (discards changes) on exception.
+        If a catalog is configured, metadata is auto-indexed after commit.
 
         Args:
             branch: Branch to write to
@@ -185,7 +195,13 @@ class Repository:
         try:
             yield session.store
             commit_msg = message or "Transaction commit"
-            session.commit(commit_msg)
+            snapshot_id = session.commit(commit_msg)
+
+            # Auto-index metadata after successful commit
+            # Use a new readonly session since the writable session is consumed
+            if self._catalog is not None:
+                readonly_session = self._repo.readonly_session(snapshot_id=snapshot_id)
+                self._catalog.index_session(readonly_session.store, snapshot_id, branch)
         except Exception:
             # Changes are discarded when session goes out of scope
             raise
@@ -417,3 +433,42 @@ class Repository:
         """
         self._check_read_permission()
         return self._permissions.list_repo_permissions(self.full_path)
+
+    # -------------------------------------------------------------------------
+    # Catalog Management
+    # -------------------------------------------------------------------------
+
+    def rebuild_catalog(self, branches: list[str] | None = None) -> dict[str, int]:
+        """
+        Rebuild the catalog by indexing all branches.
+
+        Useful for:
+        - Initial setup on existing repositories
+        - Recovery after catalog corruption
+        - Re-indexing after schema changes
+
+        Args:
+            branches: Specific branches to index (default: all branches)
+
+        Returns:
+            Dict mapping branch name to number of entries indexed
+
+        Raises:
+            CatalogError: If repository does not have a catalog
+            PermissionDeniedError: If user lacks read permission
+        """
+        self._check_read_permission()
+
+        if self._catalog is None:
+            raise CatalogError("Repository does not have a catalog")
+
+        results = {}
+        branches_to_index = branches or list(self.list_branches())
+
+        for branch in branches_to_index:
+            snapshot_id = self.lookup_branch(branch)
+            session = self._repo.readonly_session(branch=branch)
+            count = self._catalog.index_session(session.store, snapshot_id, branch)
+            results[branch] = count
+
+        return results

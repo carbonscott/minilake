@@ -45,9 +45,12 @@ Example:
     repo.create_tag("v1.0.0", repo.lookup_branch("main"))
 """
 
+from .catalog import CatalogEntry, CatalogManager
 from .client import Client
 from .exceptions import (
     AuthenticationError,
+    CatalogError,
+    CatalogNotFoundError,
     InvalidRepoPathError,
     MinilakeError,
     NotLoggedInError,
@@ -70,6 +73,9 @@ __all__ = [
     "Organization",
     "Repository",
     "SnapshotInfo",
+    # Catalog
+    "CatalogManager",
+    "CatalogEntry",
     # Exceptions
     "MinilakeError",
     "AuthenticationError",
@@ -82,4 +88,6 @@ __all__ = [
     "UserExistsError",
     "InvalidRepoPathError",
     "NotLoggedInError",
+    "CatalogError",
+    "CatalogNotFoundError",
 ]
