@@ -175,41 +175,34 @@ class CatalogManager:
 
         return count
 
-    def index_object(
+    def index_entry(
         self,
         path: str,
-        obj: zarr.Array | zarr.Group,
+        object_type: Literal["array", "group"],
         snapshot_id: str,
+        attributes: dict[str, Any],
+        shape: tuple[int, ...] | None = None,
+        dtype: str | None = None,
+        chunks: tuple[int, ...] | None = None,
         branch: str | None = None,
     ) -> None:
         """
-        Index a single array or group.
+        Index a single entry with explicit metadata.
+
+        Generic method that accepts metadata from any source.
+        Use this for non-Zarr formats or when metadata comes from
+        sidecar files, databases, or other sources.
 
         Args:
             path: Path within repository (e.g., "/observations/temp")
-            obj: Zarr Array or Group object
-            snapshot_id: Snapshot ID
+            object_type: Either "array" or "group"
+            snapshot_id: Snapshot ID or version identifier
+            attributes: Metadata dictionary (from any source)
+            shape: Array shape (arrays only)
+            dtype: Data type string (arrays only)
+            chunks: Chunk shape (arrays only)
             branch: Optional branch name
         """
-        is_array = isinstance(obj, zarr.Array)
-        object_type = "array" if is_array else "group"
-
-        # Get attributes
-        try:
-            attributes = dict(obj.attrs)
-        except Exception:
-            attributes = {}
-
-        # Get array-specific info
-        shape = None
-        dtype = None
-        chunks = None
-
-        if is_array:
-            shape = obj.shape
-            dtype = str(obj.dtype)
-            chunks = obj.chunks
-
         indexed_at = datetime.now(timezone.utc).isoformat()
 
         with self._get_connection() as conn:
@@ -231,6 +224,50 @@ class CatalogManager:
                     indexed_at,
                 ),
             )
+
+    def index_object(
+        self,
+        path: str,
+        obj: zarr.Array | zarr.Group,
+        snapshot_id: str,
+        branch: str | None = None,
+    ) -> None:
+        """
+        Index a Zarr array or group.
+
+        Convenience method that extracts metadata from Zarr objects.
+        For non-Zarr sources, use index_entry() directly.
+
+        Args:
+            path: Path within repository (e.g., "/observations/temp")
+            obj: Zarr Array or Group object
+            snapshot_id: Snapshot ID
+            branch: Optional branch name
+        """
+        is_array = isinstance(obj, zarr.Array)
+
+        # Extract attributes from Zarr object
+        try:
+            attributes = dict(obj.attrs)
+        except Exception:
+            attributes = {}
+
+        # Extract array-specific info
+        shape = obj.shape if is_array else None
+        dtype = str(obj.dtype) if is_array else None
+        chunks = obj.chunks if is_array else None
+
+        # Delegate to generic method
+        self.index_entry(
+            path=path,
+            object_type="array" if is_array else "group",
+            snapshot_id=snapshot_id,
+            attributes=attributes,
+            shape=shape,
+            dtype=dtype,
+            chunks=chunks,
+            branch=branch,
+        )
 
     def remove_snapshot(self, snapshot_id: str) -> int:
         """

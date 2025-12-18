@@ -231,3 +231,84 @@ class TestCatalogStats:
         assert stats["total_entries"] >= 5  # root, arr1, arr2, subgroup, arr3
         assert stats["array_count"] >= 3
         assert stats["group_count"] >= 2
+
+
+class TestGenericIndexEntry:
+    """Tests for generic index_entry() method."""
+
+    def test_index_entry_without_zarr_object(self, org_with_repo):
+        """index_entry should accept metadata from any source."""
+        client, _, repo = org_with_repo
+
+        # Index without a Zarr object - just raw metadata
+        repo.catalog.index_entry(
+            path="/external/sensor_data",
+            object_type="array",
+            snapshot_id="external-v1",
+            attributes={"source": "external_system", "format": "raw", "sensor_id": 42},
+            shape=(1000, 256),
+            dtype="float32",
+            branch="main",
+        )
+
+        # Query should find it
+        entry = repo.catalog.get_entry("/external/sensor_data", branch="main")
+        assert entry is not None
+        assert entry.object_type == "array"
+        assert entry.attributes["source"] == "external_system"
+        assert entry.attributes["sensor_id"] == 42
+        assert entry.shape == (1000, 256)
+        assert entry.dtype == "float32"
+
+    def test_index_entry_group(self, org_with_repo):
+        """index_entry should work for groups too."""
+        client, _, repo = org_with_repo
+
+        repo.catalog.index_entry(
+            path="/external/images",
+            object_type="group",
+            snapshot_id="external-v1",
+            attributes={"description": "Image collection", "count": 500},
+            branch="main",
+        )
+
+        entry = repo.catalog.get_entry("/external/images", branch="main")
+        assert entry is not None
+        assert entry.object_type == "group"
+        assert entry.attributes["description"] == "Image collection"
+        assert entry.shape is None  # Groups don't have shape
+
+    def test_index_entry_searchable(self, org_with_repo):
+        """Entries from index_entry should be searchable."""
+        client, _, repo = org_with_repo
+
+        # Index multiple entries with different attributes
+        repo.catalog.index_entry(
+            path="/data/dogs",
+            object_type="array",
+            snapshot_id="v1",
+            attributes={"label": "dog", "count": 100},
+            shape=(100, 256, 256),
+            dtype="uint8",
+            branch="main",
+        )
+        repo.catalog.index_entry(
+            path="/data/cats",
+            object_type="array",
+            snapshot_id="v1",
+            attributes={"label": "cat", "count": 50},
+            shape=(50, 256, 256),
+            dtype="uint8",
+            branch="main",
+        )
+
+        # Search by attribute filter
+        dogs = repo.catalog.search(branch="main", filters={"label": "dog"})
+        assert len(dogs) == 1
+        assert dogs[0].path == "/data/dogs"
+
+        # Search all arrays
+        all_arrays = repo.catalog.search(branch="main", object_type="array")
+        paths = [e.path for e in all_arrays]
+        assert "/data/dogs" in paths
+        assert "/data/cats" in paths
